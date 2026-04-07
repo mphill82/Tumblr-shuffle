@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tumblr Shuffler</title>
+    <style>
+        body { font-family: sans-serif; max-width: 500px; margin: 2rem auto; padding: 20px; text-align: center; background: #001935; color: white; }
+        .card { background: white; color: #222; padding: 20px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        input { width: 90%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; }
+        button { width: 95%; padding: 12px; background: #00b8ff; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        #post-container { margin-top: 20px; text-align: left; border-top: 1px solid #eee; padding-top: 20px; display: none; }
+        img { max-width: 100%; border-radius: 5px; }
+        .loading { font-style: italic; color: #666; margin: 10px 0; display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2 style="margin-top:0">Tumblr Shuffler 🎲</h2>
+        <input type="text" id="blogName" placeholder="Blog name (e.g. nasa.tumblr.com)">
+        <input type="password" id="apiKey" placeholder="API Key (Consumer Key)">
+        <button onclick="fetchRandomPost()">Shuffle Posts</button>
+        
+        <div id="loading" class="loading">Searching...</div>
+        <div id="error" style="color: red; font-size: 0.8rem; margin-top: 10px;"></div>
+
+        <div id="post-container">
+            <div id="post-content"></div>
+            <a id="post-link" href="#" target="_blank" style="display:block; margin-top:15px; color: #00b8ff; text-decoration: none; font-weight: bold;">Open Original Post →</a>
+        </div>
+    </div>
+
+    <script>
+        // ON LOAD: Pull saved data from the browser's memory
+        window.onload = () => {
+            document.getElementById('blogName').value = localStorage.getItem('t_blog') || '';
+            document.getElementById('apiKey').value = localStorage.getItem('t_key') || '';
+        };
+
+        async function fetchRandomPost() {
+            const blog = document.getElementById('blogName').value.trim();
+            const key = document.getElementById('apiKey').value.trim();
+            const loading = document.getElementById('loading');
+            const container = document.getElementById('post-container');
+            const errorDiv = document.getElementById('error');
+
+            // Save to memory so user doesn't have to re-type next time
+            localStorage.setItem('t_blog', blog);
+            localStorage.setItem('t_key', key);
+
+            errorDiv.innerText = "";
+            loading.style.display = 'block';
+            container.style.display = 'none';
+
+            try {
+                const infoRes = await fetch(`https://api.tumblr.com/v2/blog/${blog}/info?api_key=${key}`);
+                const info = await infoRes.json();
+                if (info.meta.status !== 200) throw new Error("Blog not found or invalid API key.");
+
+                const total = info.response.blog.posts;
+                let post = null;
+                let attempts = 0;
+
+                while (!post && attempts < 5) {
+                    attempts++;
+                    const offset = Math.floor(Math.random() * total);
+                    const pRes = await fetch(`https://api.tumblr.com/v2/blog/${blog}/posts?api_key=${key}&limit=1&offset=${offset}`);
+                    const pData = await pRes.json();
+                    if (pData.response.posts.length > 0) post = pData.response.posts[0];
+                }
+
+                if (!post) throw new Error("Could not find a live post. Try again!");
+
+                // Render
+                document.getElementById('post-link').href = post.post_url;
+                const content = document.getElementById('post-content');
+                content.innerHTML = post.type === 'photo' 
+                    ? post.photos.map(p => `<img src="${p.original_size.url}">`).join('') + (post.caption || '')
+                    : (post.body || post.text || "View the full post at the link below.");
+                
+                container.style.display = 'block';
+            } catch (e) {
+                errorDiv.innerText = e.message;
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
